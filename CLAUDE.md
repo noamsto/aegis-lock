@@ -53,7 +53,7 @@ AuthController is the core state machine — **not** a singleton, instantiated p
 
 1. Shield dismisses on any keypress/click
 2. If fingerprint available: starts fingerprint PAM context first
-3. User can press Enter to abort fingerprint and switch to password-only mode
+3. User can press Enter to start password auth while fingerprint keeps scanning in parallel; the first to succeed unlocks. If the fingerprint session dies it auto-restarts (bounded, ~2s/5s/10s; not applied with `AEGIS_PAM_CONFIG`)
 4. Password mode: sends input to PAM via `pam.respond()`
 5. PAM result determines unlock/retry
 

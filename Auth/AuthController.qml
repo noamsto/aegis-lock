@@ -23,6 +23,9 @@ Scope {
   property bool fingerprintActive: false;
   property bool passwordActive: false;
   property bool _unlockHandled: false;
+  property string _passwordPamError: "";
+  property int _fingerprintRetries: 0;
+  readonly property var _fingerprintRetryDelaysMs: [2000, 5000, 10000];
 
   // Only password auth blocks input/shows pulsing. Fingerprint runs passively.
   readonly property bool unlockInProgress: passwordActive;
@@ -61,6 +64,8 @@ Scope {
     if (passwordActive) {
       passwordPam.abort();
     }
+    fingerprintRestartTimer.stop();
+    _fingerprintRetries = 0;
     fingerprintActive = false;
     passwordActive = false;
     _unlockHandled = false;
@@ -75,6 +80,7 @@ Scope {
   function cancelPendingAuth() {
     if (passwordActive) return;
     Log.i("Auth", "Cancelling pending auth (idle timeout)");
+    fingerprintRestartTimer.stop();
     if (fingerprintActive) {
       fingerprintPam.abort();
     }
@@ -88,8 +94,30 @@ Scope {
   }
 
   function startFingerprintAuth() {
+    fingerprintRestartTimer.stop();
+    _fingerprintRetries = 0;
+    _startFingerprintPam();
+  }
+
+  function _scheduleFingerprintRestart() {
+    if (_unlockHandled || _useSystemPamConfig || !fingerprintMode || fingerprintRestartTimer.running) return;
+    if (_fingerprintRetries >= _fingerprintRetryDelaysMs.length) {
+      Log.i("Auth", "Fingerprint restart budget exhausted");
+      return;
+    }
+    fingerprintRestartTimer.interval = _fingerprintRetryDelaysMs[_fingerprintRetries];
+    _fingerprintRetries++;
+    Log.i("Auth", "Restarting fingerprint PAM in", fingerprintRestartTimer.interval, "ms, attempt", _fingerprintRetries);
+    fingerprintRestartTimer.start();
+  }
+
+  function _startFingerprintPam() {
     Log.i("Auth", "startFingerprintAuth - fingerprintMode:", fingerprintMode, "fingerprintActive:", fingerprintActive);
 
+    if (_unlockHandled) {
+      Log.d("Auth", "Unlock already handled, skipping fingerprint PAM");
+      return;
+    }
     if (!fingerprintMode) {
       Log.d("Auth", "Fingerprint not available, skipping");
       return;
@@ -138,12 +166,19 @@ Scope {
       Log.i("Auth", "Starting password PAM - configDir:", passwordPamConfigDir, "config:", passwordPamConfig);
       passwordActive = true;
       errorMessage = "";
+      _passwordPamError = "";
       showFailure = false;
       passwordPam.start();
       return;
     }
 
     Log.d("Auth", "tryUnlock: nothing to do (passwordActive:", passwordActive, "currentText empty:", currentText === "", ")");
+  }
+
+  Timer {
+    id: fingerprintRestartTimer;
+    repeat: false;
+    onTriggered: root._startFingerprintPam();
   }
 
   PamContext {
@@ -185,6 +220,9 @@ Scope {
       } else {
         Log.i("Auth", "Fingerprint PAM ended (non-success), deactivating");
         root.fingerprintActive = false;
+        // abort() emits neither completed nor error, so reaching here is a real end.
+        // error is always followed by completed(Error), so scheduling only here covers both.
+        root._scheduleFingerprintRestart();
       }
     }
 
@@ -205,6 +243,7 @@ Scope {
 
       if (messageIsError) {
         root.errorMessage = message;
+        root._passwordPamError = message;
       } else if (!responseRequired) {
         // Only show non-prompt info messages. PAM prompts like "Password:"
         // are redundant — the input field placeholder already communicates this.
@@ -238,7 +277,7 @@ Scope {
         }
       } else {
         Log.i("Auth", "Password authentication failed");
-        root.errorMessage = L10n.tr("auth.failed");
+        root.errorMessage = root._passwordPamError || L10n.tr("auth.failed");
         root.showFailure = true;
         root.passwordActive = false;
         root.waitingForPassword = false;
