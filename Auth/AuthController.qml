@@ -156,6 +156,7 @@ Scope {
     // Respond with password if PAM is waiting
     if (waitingForPassword && currentText !== "") {
       Log.i("Auth", "Responding to password PAM with password");
+      _passwordPamError = "";
       passwordPam.respond(currentText);
       waitingForPassword = false;
       return;
@@ -254,6 +255,7 @@ Scope {
       if (responseRequired) {
         if (root.currentText !== "") {
           Log.i("Auth", "Responding with password");
+          root._passwordPamError = "";
           passwordPam.respond(root.currentText);
         } else {
           Log.i("Auth", "Waiting for password input");
