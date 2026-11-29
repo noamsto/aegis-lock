@@ -51,7 +51,7 @@
       };
 
       perSystem =
-        { pkgs, system, ... }:
+        { pkgs, ... }:
         let
           pkgsWithOverlay = pkgs.appendOverlays [ inputs.self.overlays.default ];
         in
