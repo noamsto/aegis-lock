@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@v32
 
       # PR code must not push into the trusted cache: withhold the token and skip
       # the push unless the run is on main (push or workflow_dispatch).
